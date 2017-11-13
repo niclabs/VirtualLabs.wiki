@@ -25,10 +25,7 @@ VirtualLab laboratories can be created directly using Python functions, or loadi
 ready-to-use laboratory, all machines are created from template machines and contain no previous configuration besides the basic ones included by
 default. Hence, custom laboratories are created from a network topology and, by hand, the user must include whatever configurations are necessary.
 
-
-### Creating a laboratory from Python ###
-
-### Creating a laboratory from XML ###
+### Creating a laboratory from an XML file ###
 
 
 #### XML syntax ####
@@ -58,10 +55,10 @@ The structure of a guest is:
 ```xml
 <guest id=0 type="terminal">
     <name>guest</name>
-    <template/>
+    <template name="" id=""/>
     <nics>
         <number>2</number>
-        <nic>nic1</nic>
+        <nic>nic_tag</nic>
     </nics>
 </guest>
 ```
@@ -119,13 +116,68 @@ start_id is provided, the clones are numbered starting from zero.
 plus the id of the particular clone.
 
 The rest of the elements coincide completely with those of *guest*. It is
-important to remark that
-
-
+important to remark that one can even use a *nic* tag with a given MAC address
+in *clone* (as *clone* is a *guest* repeated n times), but it is highly not
+recommended, as by defect that configuration would generate a MAC collision.
+This way, it is recommended to create clones with a number of nics or specific
+nics but only with a given name.
 
 #### Links ####
+Links are direct connections between two specific guests (emulating an ethernet
+cable, for example). The XML structure of a link tag is:
+```xml
+<link>
+    <endpoints>
+        <endpoint>
+            <link_guest id="" name="" />
+            <link_nic id="" name="" />
+        <endpoint>
+    </endpoints>
+    <settings></settings>
+</link>
+```
+The defined elements are:
+- **endpoints**: The container of the two endpoints of the link, each
+represented by an *endpoint* tag. Creating a link with less or
+more than two endpoints results in an error.
+- **endpoint**: Contains the information to connect the link at one end:
+  - **link_guest**: Id or name of the guest to connect.
+  - **link_nic**: Id or name of the network card to connect to.
+- *settings*: A link can have a number of physical properties:
+  - *delay*: Sets the delay between the guests (the time it takes the data
+  to move through the link):
+    - *value*: Value in miliseconds of the delay.
+    - *random_variation*: Sets a random variability to the delay value.
+    - *correlation*: Makes the random_variation not completely random,
+    but rather depend, to the given percentage, on the previous measured
+    delay value.
+    - *distribution*: Sets the given distribution to the delay; the distribution
+    values come from the **iproute2** compilation and can be found in **/usr/lib/tc**.
+    Note that using *distribution* alongside *correlation* can give
+    unexpected results.
+  - *loss*: Sets the rate of packet loss in the link:
+    - *value*: The percentage probability of loss value.
+    - *random_variation*: Adds a random variation of the given value to the loss probability.
+  - *duplication*: Sets the probability of duplicating packets on the link.
+  - *corruption*: Sets the probability of corrupting packets on the link. This corruption
+  simply adds a single bit error of random offset to the selected packet.
+  - *gap_reordering*: Sets the most simple type of packet reordering; it uses
+  a fixed sequence of packets and reorder every Nth packets
+  - *reordering*: Sets a more random, so more realistic, kind of reordering.
+  It causes a certain percentage of the packets on the link to get mis-ordered.
+    - *
+
+
+
+
+
+
 
 #### Batch links ####
+Batch links are a utility included to simplify
+
+### Creating a laboratory from Python ###
+
 
 
 ## Working with a virtual lab ##
@@ -151,6 +203,6 @@ sudo brctl addif eno1
 sudo sysctl -p /etc/sysctl.conf
 ```
 
-Please note that **eno1** must be replaced for the name of the network interface used to connect to the internet, also usually found as
+Please note that **eno1** must be replaced for the name of the network interface used to connect to the internet, also usually named
 **eth0**.
 
