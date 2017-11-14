@@ -14,7 +14,12 @@ VirtualLab comes with a number of pre installed operating system templates that 
 or topologies, plus a set of ready-to-use preconfigured labs that illustrate the use and configuration of a virtual lab.
 
 ## Installation instructions ##
+VirtualLab only runs under the Linux operating system. It depends on a number
+of packages:
+```bash
 
+
+```
 
 
 
@@ -22,11 +27,10 @@ or topologies, plus a set of ready-to-use preconfigured labs that illustrate the
 
 ## Creating your own laboratory ##
 VirtualLab laboratories can be created directly using Python functions, or loading the topology from an specially formatted xml file. Differently from a
-ready-to-use laboratory, all machines are created from template machines and contain no previous configuration besides the basic ones included by
+ready-to-use laboratory, all machines are created from template machines and contain no configuration besides the basic ones included by
 default. Hence, custom laboratories are created from a network topology and, by hand, the user must include whatever configurations are necessary.
 
-### Creating a laboratory from an XML file ###
-
+### Creating a topology from an XML file ###
 
 #### XML syntax ####
 The main structure of a topology XML is:
@@ -162,21 +166,26 @@ more than two endpoints results in an error.
   - *corruption*: Sets the probability of corrupting packets on the link. This corruption
   simply adds a single bit error of random offset to the selected packet.
   - *gap_reordering*: Sets the most simple type of packet reordering; it uses
-  a fixed sequence of packets and reorder every Nth packets
+  a fixed sequence of packets and reorder every Nth packet.
+    - *packet*: Index of the packets that will be sent immediately. For example,
+    3 makes the 3rd, 6th, 9th, ... packets to be sent immediately.
+    - *delay*: Delay of the rest of the packets.
   - *reordering*: Sets a more random, so more realistic, kind of reordering.
-  It causes a certain percentage of the packets on the link to get mis-ordered.
-    - *
-
-
-
-
-
-
+  It causes a certain percentage of the packets on the link to get mis-ordered by
+  selecting, randomly, some that will be sent immediately.
+    - *delay*: Delay of the non selected packets.
+    - *probability*: Probability a given packet is selected to be sent immediately.
+    - *correlation*: Makes the probability of the next packet being selected
+    to depend, to the given percentage, in the previous packet.
+  - *bandwidth*: Sets a limit to the bandwidth of the link.
+    - *speed*: Sets an equal limit to both uploading and downloading bandwidth.
+    - *up*/*down*: Sets the bandwidth limit for upload/download. It is necessary
+    to set both or the program ends with an error.
 
 #### Batch links ####
 Batch links are a utility included to simplify
 
-### Creating a laboratory from Python ###
+### Creating a topology from Python ###
 
 
 
