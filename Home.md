@@ -17,20 +17,53 @@ or topologies, plus a set of ready-to-use preconfigured labs that illustrate the
 VirtualLab only runs under the Linux operating system. It depends on a number
 of packages:
 ```bash
+sudo apt-get install qemu-kvm libvirt-bin bridge-utils
+sudo apt-get install virt-manager
+sudo apt-get install wondershaper
+```
+After the installation, the host machine must be rebooted.
 
-
+For the Python modules, a **requirements** file is included, so that all necessary packages are easily installed:
+```bash
+pip install -r requirements.txt
 ```
 
+## Creating a ready-to-use laboratory ##
+Ready-to-use laboratories are saved in the host machine by name. To see the defined labs, call:
+```python
+virtualLabs.list_available_labs()
+```
 
+To create an instance of an available laboratory (for example, *lab1*):
+```python
+import virtualLabs.lab.laboratory as l
+lab = l.Laboratory().load_laboratory("lab1")
+```
 
-## Using a ready-to-use laboratory ##
+One can use the Laboratory instance to manipulate the lab as required, procedures explained in [a following section](#working-with-a-virtual-lab).
 
 ## Creating your own laboratory ##
-VirtualLab laboratories can be created directly using Python functions, or loading the topology from an specially formatted xml file. Differently from a
-ready-to-use laboratory, all machines are created from template machines and contain no configuration besides the basic ones included by
+VirtualLab laboratories can be created from a simple Python command line:
+```python
+import virtualLabs.lab.laboratory as l
+lab = l.Laboratory()
+```
+
+*lab* is an empty unnamed Laboratory instance with an empty unnamed topology; alteratevily, a named laboratory instance can be created giving
+the appropiate name to the constructor. Differently from a ready-to-use laboratory, this laboratory contains nothing except for its name. The topology of the laboratory must be created and appended
+manually; all machines are created from template machines and contain no configuration besides the basic ones included by
 default. Hence, custom laboratories are created from a network topology and, by hand, the user must include whatever configurations are necessary.
 
+The laboratory topology can be created loading the topology from an specially formatted xml file or directly using Python functions.
+
 ### Creating a topology from an XML file ###
+Once we have a Laboratory instance created, we can append it a topology created from an XML:
+```python
+lab.create_from_xml("my_lab","path/to/xml")
+```
+
+The *create_from_xml* method receives the name of the laboratory, and the path to the XML defining the topology. It is important to note
+that, if *lab* was created with a name, loading a laboratory of a different name overrides the original one given.
 
 #### XML syntax ####
 The main structure of a topology XML is:
@@ -75,12 +108,13 @@ of extension open: `terminal` (basically, computers), `router` and `switch`.
 - *name*: A unique name inside the laboratory that identifies the guest; as it is the case with the ids,
 names are optional since, internally, the laboratory assigns a name to each unnamed guest. The default
 name syntax is the default name for the type of guest + the id of the guest.
-- **template**: A tag of its own, the template determines the base virtual machine from which the guest
-will be generated. The template tag can contain the following elements:
-  - *name*:
-  - *id*:
-  - *ram*:
-  - *cores*: Defines the number of virtual cores
+- *template*: A tag of its own, the template determines the base virtual machine from which the guest
+will be generated. When a guest is created without a template, it is assumed that it is created from
+an existing machine; if no such machine exists, the program finishes with an error. The template tag can contain the following elements:
+  - *name*: name of the template.
+  - *id*: Id of the template.
+  - *ram*: Defines the ram the guest will be assigned. Refer to [the technical information](#technical-information).
+  - *cores*: Defines the number of virtual cores the guest will be assigned. Refer to [the technical information](#technical-information).
 - *nics*: A list of tags itself. Can contain two different types of elements:
   - *nic*: Represents a single network interface card (NIC) associated with the guest. Each NIC is given
   a unique identification number (which is associated starting from zero in their orden of appearance).
@@ -183,13 +217,103 @@ more than two endpoints results in an error.
     to set both or the program ends with an error.
 
 #### Batch links ####
-Batch links are a utility included to simplify
+Batch links are a utility included to simplify the connection of cloned machines. Instead
+of selection each cloned machine one by one, a batch link can be created, selecting
+either a number of guests at a time, or a number of NICs of one guest. A
+batch link can be thought of as a bunch of parallel ethernet cables to
+connect. The XML structure of a batch link tag is:
+```xml
+<batch_link>
+    <endpoints>
+        <endpoint>
+            <link_guests>
+                <from id="" />
+                <to id=""/>
+            </link_guests>
+            <link_nic id=""/>
+        </endpoint>
+        <endpoint>
+            <link_guest id=""/>
+            <link_nics>
+                <from id="" />
+                <to id="" />
+            </link_nics>
+        </endpoint>
+    </endpoints>
+</batch_link>
+```
+
+The defined elements are:
+- **endpoints**: As it the case with the links, a batch link must have two endpoints,
+or the program fails. Each endpoint is defined using a *endpoint* tag.
+- **endpoint**: Contains the information of one endpoint of the links. The endpoints
+can have two different structures:
+  - Multiple guests: In this case, *endpoint* contains two tags: *link_nic*
+  (the same as a normal link) and *link_guests*, which contains:
+    - **from**: Starting id of the guests to connect.
+    - **to**: Last guest to connect (inclusively).
+  - Single guest: In this case, a single guest (with multiple nics) will
+  be connected. It contains a single *link_guest* tag, and a *link_nics*
+  tag, with:
+    - **from**: Id of the first nic to be used for connection.
+    - **to**: Id of the last nic.
+- *settings*: Optional, exactly the same as *link*.
+
+#### External links ####
+External links are a variety of link that connect a given guest to the internet,
+instead of to another guest. This is achieved using a bridged connection
+on the host (which can have some undesired effects if one is not careful).
+The external link tag is similar to the link tag, but with only one endpoint
+(as the other is the host bridge that provides the connection):
+```xml
+<external_link>
+    <endpoint>
+        <link_guest />
+        <link_nic />
+    </endpoint>
+```
+
+Except for the name of the tag (*external_link* instead of *link*), all
+the elements of an external link are those of a link.
 
 ### Creating a topology from Python ###
+Instead of using a XML file to define the topology, one can do it directly via command line in Python. It is important to remember that
+an empty laboratory instance can be unnamed, so to create a topology related to this laboratory, we first need to name it if a name was not
+given when the instance was first created:
+```python
+lab.name_laboratory("lab_name")
+```
+
+Creating and manipulating a laboratory with no name is possible, but not recommended, as the name is used to distinguish resources between
+labs on the same host. The Network class represents the topology. As the empty laboratory was already named, we can safely obtain the network and manipulate it:
+```python
+n = lab.get_topology()
+```
+
+Differently from using a XML file, here we will create each element (guest or link) by hand.
+
+#### Creating a guest ####
+To create a new guest, we need to provide the minimum information required, plus some optional parameters; the information is formatted as
+a Python dictionary, and is a simple parallel to what we showed in the XML. An example of a guest dictionary is:
+```python
+guest_info = {
+        'name': guest_name,
+        'type': guest_type,
+        'nics': [nic_dictionary, nic_dictionary],
+        'template': template_dictionary
+}
+```
+
+As it was the case with the XML, the *template* parameter is optional; if no template is given, the machine is assumed to currently exist
+on the host.
+
+#### Creating a link ####
 
 
 
 ## Working with a virtual lab ##
+Once we have a Laboratory instance with its topology ready, we can
+
 
 ### Initializing the laboratory ###
 
@@ -198,6 +322,9 @@ Batch links are a utility included to simplify
 ### Saving the laboratory state ###
 
 ### Destroying the laboratory ###
+
+## Technical information ##
+
 
 ## Troubleshooting ##
 There are a number of problems that can arise when manipulating the host machine, or creating a new laboratory.
