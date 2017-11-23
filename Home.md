@@ -287,7 +287,7 @@ lab.name_laboratory("lab_name")
 Creating and manipulating a laboratory with no name is possible, but not recommended, as the name is used to distinguish resources between
 labs on the same host. The Network class represents the topology. As the empty laboratory was already named, we can safely obtain the network and manipulate it:
 ```python
-n = lab.get_topology()
+network = lab.get_topology()
 ```
 
 Differently from using a XML file, here we will create each element (guest or link) by hand.
@@ -299,23 +299,93 @@ a Python dictionary, and is a simple parallel to what we showed in the XML. An e
 guest_info = {
         'name': guest_name,
         'type': guest_type,
-        'nics': [nic_dictionary, nic_dictionary],
+        'nics': [nic_dictionary, nic_dictionary, ...],
         'template': template_dictionary
 }
 ```
 
 As it was the case with the XML, the *template* parameter is optional; if no template is given, the machine is assumed to currently exist
 on the host.
+Once we have all the guest information in a dictionary, to create a new guest in our Laboratory *lab*:
+```python
+network = lab.get_topology()
+network.create_guest(guest_info)
+```
+The *create_guest* method optionally receives the id that will be assigned to the new guest;
+however, giving an occupied id overwrites the old guest, so it is recommended to create the
+id automatically.
+
+##### Defining NICs #####
+A NIC is defined using a dictionary similar to the one we showed for the guest:
+```python
+nic_info = {
+        'name': nic_name,
+        'mac': mac_address
+}
+```
+Both *name* and *mac* are optional parameters, as they are given default values when none is provided; moreover, it is highly recommended that the MACs are
+generated automatically, as it prevents collisions.
+
+##### Defining templates #####
+A template is also defined as a dictionary:
+```python
+template_info = {
+    'type': template_type,
+    'name'/'id': template_identification,
+    'ram': ram_value,
+    'cpus': cpus_value
+}
+```
+Of all template parameters, **ẗype** and **id**/**name** are mandatory, while the rest are configuration parameters which, in case none is provided, are simply
+replaced by the installed value of each template.
 
 #### Creating a link ####
+A link is created indirectly when one calls the *connect_guest* method
+of the Network class. The method receives the information about the two
+endpoints that will be connected, and, optionally, the physical properties
+of the link (the same settings shown in [the xml link tag](#links)). Both the
+link settings and the endpoints are given as dictionaries:
+```python
+link_info = {
+    'type': link_type,
 
+    'endpoints' = [{'guest': {'id'/'name': endpoint_guest_id},
+                    'nic': {'id'/'name': endpoint_nic_id}, ...],
 
+    'settings' = {
+        'loss': {'value': loss_value
+                 'random_variation': loss_random
+        },
+        'delay: {'value': delay_value
+                 'distribution': distribution_delay
+        },
+        ...
+    }
+
+}
+```
+All link settings information is optional, while the endpoints is mandatory.
+A link can either have one or two endpoints (representing external and internal
+links respectively), however, the *type* parameter must match the number of endpoints
+or the link creation throws an error; by default, all links are created internal, so
+it is only necessary to declare the type when creating an external link.
+
+With the link dictionary at hand, we can connect two guests:
+```python
+network.connect_guests(link_info)
+```
 
 ## Working with a virtual lab ##
-Once we have a Laboratory instance with its topology ready, we can
-
+Once we have a Laboratory instance with its topology ready, there are a number
+of operations one can apply to the laboratory.
 
 ### Initializing the laboratory ###
+Once one has a defined Laboratory instance, ww need to initialize it,
+as it is defined but turned off. To startup the laboratory:
+```python
+
+```
+
 
 ### Connecting to a guest ###
 
