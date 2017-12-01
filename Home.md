@@ -8,7 +8,7 @@ open for further extensions.
 
 VirtualLab is completely based on open source software. It uses QEMU/KVM virtual machines to simulate independent machines,
 and the standard linux bridge utilities to connect them. Switching utilities are provided using LISA (LInux Switching Appliance),
-while routing comes from VyOs, a fork of the Vyatta project.
+while routing comes from VyOs, a fork of the Vyatta project. Most of the virtual machine creation and manipulation comes from libvirt and virsh calls.
 
 VirtualLab comes with a number of pre installed operating system templates that can be used to create guest machines for custom laboratories
 or topologies, plus a set of ready-to-use preconfigured labs that illustrate the use and configuration of a virtual lab.
@@ -49,8 +49,10 @@ import virtualLabs.lab.laboratory as l
 lab = l.Laboratory()
 ```
 
-*lab* is an empty unnamed Laboratory instance with an empty unnamed topology; alteratevily, a named laboratory instance can be created giving
-the appropiate name to the constructor. Differently from a ready-to-use laboratory, this laboratory contains nothing except for its name. The topology of the laboratory must be created and appended
+*lab* is an empty unnamed Laboratory instance with an empty unnamed topology; alternatively, a named laboratory instance can be created giving
+the appropriate name to the constructor. **All laboratory names are constrained to a maximum length of 11 characters.**
+
+Differently from a ready-to-use laboratory, this laboratory contains nothing except for its name. The topology of the laboratory must be created and appended
 manually; all machines are created from template machines and contain no configuration besides the basic ones included by
 default. Hence, custom laboratories are created from a network topology and, by hand, the user must include whatever configurations are necessary.
 
@@ -380,21 +382,199 @@ Once we have a Laboratory instance with its topology ready, there are a number
 of operations one can apply to the laboratory.
 
 ### Initializing the laboratory ###
-Once one has a defined Laboratory instance, ww need to initialize it,
+Once one has a defined Laboratory instance, we need to initialize it,
 as it is defined but turned off. To startup the laboratory:
 ```python
-
+net = lab.get_topology()
+net.turn_network_on()
 ```
 
-
 ### Connecting to a guest ###
+As the guests are usually created without IP addresses, it is not possible to use SSH to control the machines a priori; rather, all machines come with a
+VNC server installed (courtesy of libvirt). This way, we can connect to a machine named *machine* using:
+```bash
+virt-viewer machine
+```
+on the host console.
 
 ### Saving the laboratory state ###
+If one desires to explicitly save the laboratory state, the information is saved in the available labs database. To save a laboratory:
+```python
+lab.save_laboratory()
+```
+After a laboratory is saved, it is left available for further uses, and can be closed.
+```python
+lab.exit_laboratory()
+```
+
+To access a saved laboratory:
+```python
+lab.load_laboratory(lab_name)
+```
 
 ### Destroying the laboratory ###
+Once the laboratory has been finished, to free resources one can destroy laboratory. Note that destroying a laboratory deletes the virtual machines, so all
+configurations, otherwise saved separately, are lost. To destroy a laboratory:
+```python
+lab.destroy_laboratory()
+```
+
+### Unfinished laboratories ###
+By default, if one destroys a laboratory without exiting it, its state is saved in the *current_labs* database, and left available to use in further sessions. This
+laboratories are considered "unfinished", and can be loaded on an empty laboratory instance to continue working:
+```python
+lab.get_current_laboratory(unfinished_lab_name)
+```
+
+## Examples ##
+We include two examples of virtual laboratories, one already installed and saved on the host machine, and other, created from scratch. In the first example, everything
+comes preconfigured, and we only modify the network to see it adapt to the changes. On the other hand, the second example we will construct from scratch
+and show how the machines are configured to fulfill the requirements.
+
+### Using a pre-defined laboratory ###
+To use a predefined laboratory, it is just a matter of creating an empty laboratory and loading a saved one:
+```python
+lab = Laboratory()
+lab.load_laboratory(lab_name)
+```
+As everything comes preconfigured, we can readily use the laboratory with no configuration at all.
+
+### Creating a laboratory from scratch ###
+We will create a simple example: two hosts separated by a router must be able to ping each other. We will go through all steps required for the creation and use of
+the laboratory.
+
+#### Creating the topology ####
+As the topology is simple, we can create it directly. We create an empty Laboratory, name it, and obtain the empty topology:
+```python
+lab = Laboratory()
+lab.name_laboratory("simple_lab")
+net = lab.get_topology()
+```
+
+We create the dictionaries that define the guests and links:
+```python
+guest1 = {
+    'name':'pc1',
+    'type': 'terminal',
+    'template': {'name': 'template_os_debian'},
+    'nics': [{}]
+}
+
+guest2 = {
+    'name': 'pc2',
+    'type': 'terminal',
+    'template': {'name': 'template_os_debian'},
+    'nics': [{}]
+}
+
+router = {
+    'name': 'router',
+    'type': 'router',
+    'template': {'id': 0},
+    'nics': [{},{}]
+}
+
+link1 = {
+    'endpoints': [{'guest': {'name': 'pc1'}, 'nic': {'id': 0}},
+                  {'guest': {'name': 'router'}, 'nic': {'id': 0}}]
+}
+
+link2 = {
+    'endpoints': [{'guest': {'name': 'pc2'}, 'nic': {'id': 0}},
+                  {'guest': {'name': 'router'}, 'nic': {'id': 1}}]
+}
+```
+
+We create the guests and the links:
+```python
+net.create_guest(guest1)
+net.create_guest(guest2)
+net.create_guest(router)
+
+net.create_link(link1)
+net.create_link(link2)
+```
+
+To apply the changes and create machines and links:
+```python
+net.construct_topology()
+```
+
+To startup the network:
+```python
+net.turn_network_on()
+```
+
+### Configuring the guests ###
+Once we have the network up and running, we must configure the guests to do what we desire (remember that templates come with no previous configuration).
+We consider this step, the configuration, as the most important part of the laboratory exercise, since it emulates what it would be done in a physical laboratory.
+In particular, if we connect to each guest and check the network interfaces, we can readily note that, although the interfaces are defined, there are no
+IP addresses assigned to each interface.
+
+The configuration must be done on each virtual machine, as is it were a physical machine. As an example, we will show how to configure (using static routes) the
+machines so that they can communicate; note that each laboratory has different objectives and configurations, and that this commands are only valid for this
+specific example.
+
+This exercise is simple:
+- Decide the ip addresses of each interface involved (one for each terminal, and two of the router).
+- Statically configure the ip address chosen in each guest, first connecting to the guest, and then:
+```bash
+ip addr add address/mask dev interface
+```
+- Check the connection between each terminal and the router, then check the connection between the two terminals directly.
+- You did probably note that the terminals can not ping each other D:
+- Check the routing tables of each terminal. Note that there is no default route in neither terminal. Add it using:
+```bash
+ip route add default via router_address
+```
+- Try to ping the other terminal again and see it fail again :C.
+- Go to the router and add the static routes to connect the two terminals:
+```bash
+ip route add network_address/mask via interface_address
+```
+- See how you can ping between the terminals :D
 
 ## Technical information ##
+There are several technical aspects to the VirtualLab that do not concern the average user
+but could interest those that desire to manipulate the virtual machines.
 
+### About overcommitting CPU and RAM ###
+The virtualLab is based on Qemu/KVM machines. KVM manages resources and virtualization, and
+allows a number of ''impossible'' operations, such as creating virtual machines that use more resources
+from the host that available, both in memory or cpus, although it is not recommended. It is also possible to have
+a laboratory that uses more RAM or CPUS, adding all virtual machines, than available on the host.
+
+This ability comes from the fact that KVM virtualizes the machines making them look, to the host, as
+common Linux processes.
+
+### Representation of the links between the guests ###
+The links between the guests are modelled using Linux bridges (from the bridge-utils package), which act as a sort
+of virtual switch; the bridges are created in the host, and therefore, appear when one uses one of the following commands:
+```bash
+ip addr
+ifconfig
+brctl show
+```
+The first two commands show all the network interfaces of the system, while the second shows specifically the bridges defined in the system, including
+the interfaces connected to each bridge. KVM by default names the interfaces associated
+
+The fact that bridges are used to model the links has two consequences:
+- A link can connect more than two guests directly.
+- Deleting the bridge disconnects the guests.
+
+Finally, to connect two guests, their interfaces are both connected to the same bridge, and then IP addresses must be assigned.
+Similarly, to disconnect guests from the network, it is just a matter of either detaching the interfaces from each guest (basically, erasing the NIC
+itself) or deleting the bridge.
+
+### About the names of the laboratories ###
+We commented [previously](#creating-your-own-laboratory) that the laboratories' names were limited to 11 characters. This is due to:
+- The fact that the name of the
+laboratory is used to distinguish links of different labs functioning at the same time, so that the first link created in *laboratory1* is named *laboratory1_l0*,
+while the first link of *laboratory2* is named *laboratory2_l0*; this way, we can have several laboratories functioning at the same time without interference.
+- Linux bridges names have a limitation of 15 characters.
+
+Finally, to be able to have more than 10 links per network, we require to leave 4 chars of the 15 available reserved (*'_lxx*), explaining the maximum of 11 chars
+of the laboratories' names.
 
 ## Troubleshooting ##
 There are a number of problems that can arise when manipulating the host machine, or creating a new laboratory.
