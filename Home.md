@@ -17,7 +17,7 @@ or topologies, plus a set of ready-to-use preconfigured labs that illustrate the
 VirtualLab only runs under the Linux operating system. It depends on a number
 of packages:
 ```bash
-sudo apt-get install qemu-kvm libvirt-bin bridge-utils
+sudo apt-get install qemu-kvm libvirt-bin bridge-utils qemu-utils
 sudo apt-get install virt-manager
 sudo apt-get install wondershaper
 ```
@@ -585,7 +585,7 @@ used to provide direct connection to some guest machines. Most issues are solved
 
 ```bash
 sudo brctl addbr br0
-sudo brctl addif eno1
+sudo brctl addif br0 eno1
 sudo sysctl -p /etc/sysctl.conf
 ```
 
